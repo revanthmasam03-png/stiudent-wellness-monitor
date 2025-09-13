@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Student Wellness Monitor</title>
+
+  <!-- Chart.js for trend visualization -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    :root{
+      --bg:#0f1724;
+      --card:#0b1220;
+      --accent:#6ee7b7;
+      --muted:#9aa4b2;
+      --glass: rgba(255,255,255,0.03);
+      --radius:12px;
+      color-scheme: dark;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: linear-gradient(180deg,#071028 0%, #091428 60%);
+      color:#e6eef6;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+      padding:20px;
+    }
+
+    header{
+      display:flex;
+      gap:16px;
+      align-items:center;
+      justify-content:space-between;
+      margin-bottom:18px;
+    }
+    h1{font-size:1.25rem;margin:0}
+    p.lead{margin:0;color:var(--muted);font-size:.95rem}
+
+    .container{
+      display:grid;
+      grid-template-columns: 380px 1fr;
+      gap:18px;
+      align-items:start;
+    }
+
+    /* Responsive */
+    @media (max-width:900px){
+      .container{grid-template-columns:1fr; padding-bottom:80px;}
+    }
+
+    .card{
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-radius:var(--radius);
+      padding:14px;
+      box-shadow: 0 6px 18px rgba(2,6,23,0.6), inset 0 1px 0 rgba(255,255,255,0.02);
+      border: 1px solid rgba(255,255,255,0.03);
+    }
+
+    /* Left column (check-in) */
+    .checkin{
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+    }
+    .mood-row{
+      display:flex;
+      gap:10px;
+      align-items:center;
+    }
+    .emoji{
+      font-size:36px;
+      width:64px;
+      height:64px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      border-radius:10px;
+      background:var(--glass);
+      user-select:none;
+    }
+    label{font-size:.95rem;color:var(--muted);display:block}
+    .slider{
+      width:100%;
+    }
+    textarea{
+      width:100%;
+      min-height:92px;
+      background:transparent;
+      color:inherit;
+      border-radius:8px;
+      border:1px solid rgba(255,255,255,0.04);
+      padding:8px;
+      resize:vertical;
+    }
+
+    .btn{
+      background:linear-gradient(180deg,var(--accent), #31c48d);
+      color:#04201b;
+      border:none;
+      padding:10px 12px;
+      border-radius:10px;
+      font-weight:600;
+      cursor:pointer;
+      box-shadow: 0 6px 18px rgba(62,160,120,0.15);
+    }
+    .btn.ghost{
+      background:transparent;
+      border:1px solid rgba(255,255,255,0.05);
+      color:var(--muted);
+      box-shadow:none;
+    }
+
+    .small{
+      font-size:.88rem;color:var(--muted)
+    }
+
+    /* Right column: chart + entries */
+    .panel-grid{
+      display:grid;
+      grid-template-rows:auto auto;
+      gap:12px;
+    }
+    canvas{background:transparent;border-radius:8px;padding:6px}
+    .entries{
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+    }
+    .entry{
+      display:flex;
+      justify-content:space-between;
+      gap:12px;
+      align-items:flex-start;
+      padding:8px;
+      border-radius:8px;
+      background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005));
+    }
+    .entry .meta{color:var(--muted);font-size:.88rem}
+    .entry .controls{display:flex;gap:8px}
+    .pill{
+      padding:6px 8px;border-radius:999px;font-weight:600;font-size:.85rem;background:rgba(255,255,255,0.03)
+    }
+
+    footer{
+      margin-top:18px;color:var(--muted);font-size:.85rem;text-align:center
+    }
+
+    /* tiny */
+    .flex{display:flex;gap:8px;align-items:center}
+    .stack{display:flex;flex-direction:column;gap:6px}
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Student Wellness Monitor</h1>
+      <p class="lead">Daily mood check-in • sentiment analysis • personalized recommendations • trend visualization</p>
+    </div>
+    <div>
+      <button id="exportBtn" class="btn ghost" title="Export entries">Export</button>
+      <button id="importBtn" class="btn ghost" title="Import entries">Import</button>
+      <input id="importFile" type="file" accept="application/json" style="display:none" />
+    </div>
+  </header>
+
+  <main class="container" role="main">
+    <!-- Left column: check-in -->
+    <section class="card checkin" aria-labelledby="checkinTitle">
+      <h2 id="checkinTitle" style="font-size:1rem;margin:0">Daily Check-in</h2>
+      <div class="small">How are you feeling right now?</div>
+
+      <div class="mood-row" aria-hidden="false">
+        <div class="emoji" id="emojiPreview" aria-hidden="true">🙂</div>
+        <div style="flex:1">
+          <label for="moodRange">Mood (0 = very low, 10 = great)</label>
+          <input id="moodRange" class="slider" type="range" min="0" max="10" value="5" />
+          <div class="small" id="moodLabel">Neutral</div>
+        </div>
+      </div>
+
+      <div>
+        <label for="note">Write a quick note (optional)</label>
+        <textarea id="note" placeholder="What happened today? Any thoughts you want to capture..."></textarea>
+      </div>
+
+      <div class="flex" style="justify-content:space-between; margin-top:6px;">
+        <div class="stack">
+          <div class="small">Add tags (optional)</div>
+          <input id="tags" placeholder="e.g., exam, relationship, sleep" />
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="saveBtn" class="btn">Save Check-in</button>
+        </div>
+      </div>
+
+      <div style="margin-top:12px;">
+        <h3 style="margin:.25rem 0">Personalized Recommendation</h3>
+        <div id="recommendation" class="small">No entry yet — your recommendation will appear after you save a check-in.</div>
+      </div>
+
+    </section>
+
+    <!-- Right column: chart + entries -->
+    <section class="panel-grid">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div>
+            <strong>Mood trends (7 days)</strong>
+            <div class="small">Track mood over time</div>
+          </div>
+          <div class="small">Last updated: <span id="lastUpdated">—</span></div>
+        </div>
+        <canvas id="moodChart" height="140" aria-label="Mood chart over time"></canvas>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <div>
+            <strong>Entries</strong>
+            <div class="small">View, edit, or delete past check-ins</div>
+          </div>
+          <div><button id="clearAll" class="btn ghost">Clear all</button></div>
+        </div>
+
+        <div id="entriesList" class="entries" aria-live="polite">
+          <!-- entries inserted here -->
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    Built for demonstration. Data stored locally in your browser. For help or to add server sync, replace localStorage with an API.
+  </footer>
+
+<script>
+/*
+ Student Wellness Monitor - front-end-only implementation
+ - Entries stored in localStorage under 'wellness_entries'
+ - Each entry: { id, dateISO, mood (0-10), note, sentimentScore (-1..1), tags:[] }
+ - Visualization: Chart.js
+ - Simple sentiment analysis implemented with small word lists
+*/
+
+(() => {
+  // ---------- Simple sentiment analyzer (client-side heuristic) ----------
+  const POS = ['good','great','happy','pleased','excited','awesome','calm','relieved','optimistic','productive','love','glad','satisfied','joy'];
+  const NEG = ['sad','depressed','angry','hate','anxious','stress','stressed','stressing','tired','lonely','worried','upset','bad','terrible','overwhelmed'];
+
+  function analyzeSentiment(text){
+    if(!text) return 0;
+    const s = text.toLowerCase();
+    let score = 0;
+    for(const p of POS) if(s.includes(p)) score += 1;
+    for(const n of NEG) if(s.includes(n)) score -= 1;
+    // normalize to -1..1
+    if(score === 0) return 0;
+    const norm = Math.max(-1, Math.min(1, score / 5));
+    return Math.round(norm * 100) / 100;
+  }
+
+  // ---------- localStorage helpers ----------
+  const STORAGE_KEY = 'wellness_entries_v1';
+
+  function loadEntries(){
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return [];
+      const arr = JSON.parse(raw);
+      if(!Array.isArray(arr)) return [];
+      // ensure date parsing
+      return arr.map(e => ({...e}));
+    } catch(e){
+      console.error('load error', e);
+      return [];
+    }
+  }
+
+  function saveEntries(entries){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+  }
+
+  // ---------- UI elements ----------
+  const moodRange = document.getElementById('moodRange');
+  const emojiPreview = document.getElementById('emojiPreview');
+  const moodLabel = document.getElementById('moodLabel');
+  const noteIn =
